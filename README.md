@@ -2,6 +2,13 @@
 
 [简体中文](#简体中文) | [English](#english)
 
+> Rust 开发候选已加入仓库，尚未完成生产替代验收，原 Python 入口继续保留。
+> Rust 1.89+ 可运行 `cargo build --release --bin crypto-market-monitor`。
+> 在新的隔离绝对路径下执行
+> `target/release/crypto-market-monitor --once --config config/bot-phase4.toml --state-dir <绝对路径>`
+> （Windows 二进制带 `.exe`）。`--once` 不读取 Telegram 凭据或发送消息。
+> 当前限制及剩余工作见 [ROADMAP](ROADMAP.md)，不要直接指向生产状态目录。
+
 ## 简体中文
 
 Crypto Market Monitor 是一个独立、确定性的公开加密市场风险监控机器人。

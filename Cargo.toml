@@ -1,0 +1,68 @@
+[package]
+name = "crypto-market-monitor"
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.89"
+publish = false
+license = "MIT"
+description = "Deterministic public market monitoring migration"
+
+[lib]
+path = "rust/lib.rs"
+
+[[example]]
+name = "replay-core"
+path = "rust/examples/replay_core.rs"
+
+[[bin]]
+name = "cmm-public-probe"
+path = "rust/bin/public_probe.rs"
+
+[[bin]]
+name = "crypto-market-monitor"
+path = "rust/bin/monitor.rs"
+
+[[bin]]
+name = "cmm-state"
+path = "rust/bin/state.rs"
+
+[[example]]
+name = "benchmark-core"
+path = "rust/examples/benchmark_core.rs"
+
+[[example]]
+name = "replay-math"
+path = "rust/examples/replay_math.rs"
+
+[dependencies]
+bigdecimal = "0.4.10"
+serde = { version = "1", features = ["derive"] }
+serde_json = { version = "1", features = ["arbitrary_precision"] }
+num-bigint = "0.4"
+num-traits = "0.2"
+sha2 = "0.10"
+toml = "0.8"
+rusqlite = { version = "0.32", features = ["bundled", "backup"] }
+tokio = { version = "1", features = ["rt-multi-thread", "macros", "time", "sync", "signal", "net"] }
+reqwest = { version = "0.12", default-features = false, features = ["json", "rustls-tls"] }
+tokio-tungstenite = { version = "0.26", features = ["rustls-tls-native-roots"] }
+futures-util = "0.3"
+chrono = { version = "0.4", default-features = false, features = ["std"] }
+crc32fast = "1"
+
+[profile.release]
+lto = "thin"
+codegen-units = 1
+
+
+[[example]]
+name = "replay-engine"
+path = "rust/examples/replay_engine.rs"
+
+[[example]]
+name = "format-event"
+path = "rust/examples/format_event.rs"
+
+[[example]]
+name = "deliver-once"
+path = "rust/examples/deliver_once.rs"

@@ -39,6 +39,9 @@ def test_private_files_are_rejected_even_when_force_added(guard, name):
 
 
 def test_staged_secret_cannot_hide_behind_clean_worktree(guard, monkeypatch, tmp_path, capsys):
+    # This isolated repository must not inherit the host's injected Git configuration.
+    # Windows environment restoration can drop empty GIT_CONFIG_VALUE_n entries.
+    monkeypatch.setenv("GIT_CONFIG_COUNT", "0")
     subprocess.run(["git", "init", "--quiet", str(tmp_path)], check=True, capture_output=True)
     path = tmp_path / "config.txt"
     secret = "123456789:" + "X" * 35

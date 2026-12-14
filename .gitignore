@@ -51,3 +51,6 @@ htmlcov/
 coverage.xml
 .DS_Store
 Thumbs.db
+
+# Rust build artifacts; Cargo.lock remains versioned.
+/target/

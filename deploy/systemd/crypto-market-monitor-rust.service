@@ -1,0 +1,41 @@
+# Review-only native candidate. Installing/enabling requires deployment approval.
+[Unit]
+Description=Crypto Market Monitor Rust candidate
+After=network-online.target
+Wants=network-online.target
+StartLimitIntervalSec=0
+
+[Service]
+Type=notify
+NotifyAccess=main
+User=cmm
+Group=cmm
+WorkingDirectory=/var/lib/crypto-market-monitor-rust
+StateDirectory=crypto-market-monitor-rust
+StateDirectoryMode=0700
+RuntimeDirectory=crypto-market-monitor
+RuntimeDirectoryMode=0700
+ExecStart=/opt/crypto-market-monitor/bin/crypto-market-monitor --config /etc/crypto-market-monitor/config.toml --state-dir /var/lib/crypto-market-monitor-rust
+Restart=always
+RestartSec=15
+WatchdogSec=90
+TimeoutStartSec=90
+TimeoutStopSec=20
+UMask=0077
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=true
+RestrictSUIDSGID=true
+LimitCORE=0
+MemoryAccounting=true
+MemoryHigh=144M
+MemoryMax=192M
+CPUQuota=20%
+Nice=10
+TasksMax=24
+StandardOutput=journal
+StandardError=journal
+
+[Install]
+WantedBy=multi-user.target

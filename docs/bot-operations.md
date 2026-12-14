@@ -3,7 +3,38 @@
 本文面向已经完成本机验证和 Linux 部署的用户。Crypto Market Monitor 是一个只读
 风险监控 Bot，不提供交易执行或远程配置控制。
 
+## Rust 开发候选
+
+原生运维工具构建：`cargo build --release --bin cmm-state`。可用命令：
+
+```text
+cmm-state check <数据库绝对路径>
+cmm-state backup <状态根目录绝对路径> <新快照目录绝对路径>
+cmm-state restore-empty <快照目录绝对路径> <空状态根目录绝对路径>
+```
+
+备份要求独占服务锁，只复制 SQLite；恢复先校验清单、SHA256 和数据库完整性，
+拒绝非空目标。常驻 Rust 运行器另外执行每日在线备份，保留 `backups/latest.sqlite3`
+和 `backups/previous.sqlite3`。这些能力不会自动停止、启动或切换任何生产服务。
+
+`deploy/systemd/crypto-market-monitor-rust.service` 是待验收候选文件，默认不启用
+Telegram，使用独立状态目录。当前 Windows 验证不能代替 Linux 的 socket、信号和
+systemd 实机验收，不要直接替换已有生产 unit。
+
 ## 日常检查
+
+开发阶段的离线指标事务兼容检查（仅操作自动创建的临时数据库）：
+
+```text
+cargo build --offline --example replay-engine
+python scripts/check-rust-engine.py --binary target/debug/examples/replay-engine
+python scripts/check-rust-engine.py --binary target/debug/examples/replay-engine --quotes
+```
+
+Windows 二进制追加 `.exe`。检查保留 Decimal 文本及事件 JSON 字节，不做数值
+归一化掩盖差异；同时比较数据库表内容及 Python/Rust 双向接续结果。默认覆盖指标
+事务和 BTC/ETH 现货窗口，`--quotes` 将合成盘口送入 Rust 会话及 Python 行情处理器，
+比较计算生成的证据字段。尚不覆盖真实网络报文、健康诊断及通知发送；不授权生产切换。
 
 ```bash
 sudo systemctl status crypto-market-monitor --no-pager
