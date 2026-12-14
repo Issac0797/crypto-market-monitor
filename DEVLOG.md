@@ -1,5 +1,29 @@
 # 开发记录
 
+## 2026-12-14：离线“信号→接收通知”延迟对比与 GitHub 上传
+
+- 用户确认把 Rust 开发候选上传到已授权仓库
+  `https://github.com/Issac0797/crypto-market-monitor.git`。提交
+  `aaebb82`（41 个文件，9666 行新增）已推送到 `master`，包含 Rust 核心、离线校验
+  脚本、systemd 候选单元与文档更新；未提交任何凭据、数据库、日志或构建产物。
+  推送时本机继承的 `127.0.0.1:7897` 代理不可达，仅在单次命令中清空代理变量重试，
+  未修改系统或仓库代理配置。
+- 新增 `rust/examples/latency_bench.rs` 与 `scripts/benchmark-latency.py`，用同一段
+  确定性触发序列（预热样本设定候选、信号样本触发 `ENTERED` 事件）测量从信号
+  `source_ms` 到注入 sender 回调的本地处理延迟。两端都使用 SQLite 持久化，Python
+  走 `RiskWatch.record` + `NotificationService.deliver_once`，Rust 走
+  `Engine::record_price` + `deliver_once_with`，均注入成功投递结果，不访问 Telegram。
+- 结果（Windows 本机，release Rust，500 次迭代、50 次预热，单轮测量）：
+  Python 中位 11.46 ms、p99 18.09 ms、最大 169.26 ms；
+  Rust 中位 8.98 ms、p99 17.43 ms、最大 256.98 ms。
+  中位延迟约快 1.28×，p99 基本持平。该路径由 SQLite 事务与磁盘调度主导，因此
+  CPU 状态机的 49× 微基准不能代表端到端收益。
+- 该数值不含行情轮询、WebSocket/TLS、3100 ms 发送间隔和真实 Telegram RTT，也不是
+  生产端到端验收。真实端到端延迟需在隔离影子环境持续对比后再报告。
+- 状态：Rust 仍是开发候选，Python 是正式入口。Binance/Hyperliquid 适配器、真实
+  网络、Linux systemd 实机运行与长期资源/重连验收仍未完成，不能宣布重构完成或
+  切换生产。本批未发送 Telegram、未访问生产数据库、未部署或切换服务。
+
 ## 2026-12-14：通知发送后队列状态差分
 
 - 重构 `deliver_once` 为 `prepare_delivery` / `finish_delivery`，并暴露可注入结果的

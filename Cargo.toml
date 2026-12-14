@@ -66,3 +66,7 @@ path = "rust/examples/format_event.rs"
 [[example]]
 name = "deliver-once"
 path = "rust/examples/deliver_once.rs"
+
+[[example]]
+name = "latency-bench"
+path = "rust/examples/latency_bench.rs"
