@@ -75,7 +75,7 @@ impl PublicApi {
             next_request: Arc::new(Mutex::new(Instant::now())),
         })
     }
-    async fn get(&self, url: &'static str, params: &[(&str, &str)]) -> Result<Value> {
+    pub(crate) async fn get(&self, url: &'static str, params: &[(&str, &str)]) -> Result<Value> {
         // Private method: callers below own every hostname, path, and parameter name.
         {
             let mut next = self.next_request.lock().await;

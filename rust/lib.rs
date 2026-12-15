@@ -2,6 +2,7 @@
 //! The Python runner remains the production reference until parity acceptance.
 #![forbid(unsafe_code)]
 
+pub mod adapters;
 pub mod bot_format;
 pub mod config;
 pub mod decimal_math;

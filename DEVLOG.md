@@ -1,5 +1,20 @@
 # 开发记录
 
+## 2026-12-15：Binance / Hyperliquid 公共适配器（离线部分）
+
+- 新增 `rust/adapters`：`binance.rs` 镜像 Python `adapters.binance` 的固定官方
+  REST 快照归一化（现货 24h ticker、USD-M bookTicker、premiumIndex、fundingInfo），
+  资产仅接受 BTC/ETH，缺省 8 小时资金费率区间，严格校验 symbol 与时间戳。
+- 新增 `rust/adapters/hyperliquid.rs`：`l2Book` 归一化为不可变盘口，保留官方
+  `time` 作为 source 时间；当前资金费率没有原生发布时间戳，按 Python 参照拒绝
+  构造本地时间，避免把本地时间误当 source 时间。
+- `PublicApi::get` 改为 `pub(crate)`，仍仅由固定 URL 的私有/内部调用方使用；未改
+  公共请求白名单或节奏控制。适配器尚未接入常驻 `Feeds`，因为当前主配置不使用
+  Binance/Hyperliquid。
+- 验证：Rust 全目标测试 26 passed，Clippy `-D warnings`、cargo fmt check 通过；
+  新增离线解析测试覆盖 Binance 归一化、错误身份拒绝、Hyperliquid 盘口与拒绝构造
+  资金费率。本批未访问网络、未发送 Telegram、未部署或切换服务。
+
 ## 2026-12-15：会话输出与预热诊断对齐
 
 - `Engine::suppress_pending_diagnostics` 对齐 Python `RiskWatch.__init__`：在关闭

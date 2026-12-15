@@ -27,6 +27,11 @@
   - 已实现原生入口、后台采集缓存、独立通知/命令任务、systemd 通知和每日在线备份；待完整差分、重连耐久及 Linux systemd 实机验收。
   - 已接入 Kraken/OKX 持久 WS、缓存源版本门和持久化错误传播；真实连续行情与延迟收益尚未验收。
 - [ ] Binance/Hyperliquid 等非当前主配置适配器完整移植与离线验收。
+  - 已加入 `rust/adapters/binance.rs` 与 `rust/adapters/hyperliquid.rs` 的固定
+    REST 归一化（Binance 现货/永续/资金费率，Hyperliquid l2Book 与拒绝伪造资金
+    时间），离线解析测试通过。
+  - 仍未接入常驻 `Feeds`；Binance 现货/永续深度增量 WS、Hyperliquid l2Book WS
+    以及真实网络长期运行仍需移植和验收。
 - [ ] 网络失败原因细分、所有当前来源真实检查通过、端到端延迟与长期影子验收。
 
 当前 Rust 是开发候选，不是完整替代版本；Python 仍是正式运行入口。
