@@ -45,6 +45,9 @@ pub async fn run() -> StoreResult<()> {
     std::fs::create_dir_all(root.join("data"))?;
     let db_path = root.join("data/bot-b.sqlite3");
     let mut engine = Engine::open(&db_path, config.clone())?;
+    if !data_notifications {
+        engine.suppress_pending_diagnostics()?;
+    }
     let mut workers = Vec::new();
     let mut polling_lock = None;
     if telegram && !once {

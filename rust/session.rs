@@ -63,6 +63,7 @@ pub fn process(
     let mut basis = Map::new();
     let mut funding = Map::new();
     let mut stable = Map::new();
+    let mut stable_details = Map::new();
     for symbol in &c.symbols {
         let spot_good = (|| -> StoreResult<()> {
             let b = book(s, "okx", symbol)?;
@@ -155,6 +156,33 @@ pub fn process(
         }
         if let Some(rule) = &c.funding {
             let perp = format!("{symbol}:USDT");
+            if let Some(f) = s.funding.get(&perp) {
+                let age = now - f.source_ms;
+                let ordered = f.source_ms <= f.received_ms && f.received_ms <= now;
+                if !s.errors.contains_key(&format!("funding:{perp}"))
+                    && age > c.max_age_ms
+                    && age <= rule.max_gap_ms.unwrap_or(c.max_gap_ms)
+                    && ordered
+                    && f.settlement_ms > now
+                    && f.interval_ms > 0
+                {
+                    engine.feed_health(
+                        &format!("funding:{perp}"),
+                        true,
+                        now,
+                        "okx-perpetual",
+                        "",
+                        data_notifications,
+                    )?;
+                    funding.insert(
+                        perp,
+                        json!({"status":"waiting_for_fresh_publication","source_ms":f.source_ms,
+                            "received_ms":f.received_ms,"raw_rate":f.rate.python_string(),
+                            "interval_ms":f.interval_ms,"next_settlement_ms":f.settlement_ms}),
+                    );
+                    continue;
+                }
+            }
             let result = (|| -> StoreResult<Value> {
                 if s.errors.contains_key(&format!("funding:{perp}")) {
                     return Err("funding unavailable or invalid".into());
@@ -177,7 +205,9 @@ pub fn process(
                         "positive_rate":if f.rate>=0 {"多头支付空头"} else {"空头支付多头"},
                         "note":"当前资金费预估；8小时线性等效仅用于比较，不是已结算或保证收益"}),versions:&[]},rule).map_err(persistence)?;
                 Ok(
-                    json!({"status":"fresh","source_ms":f.source_ms,"received_ms":f.received_ms,"raw_rate":f.rate.python_string(),"interval_ms":f.interval_ms}),
+                    json!({"status":"fresh","source_ms":f.source_ms,"received_ms":f.received_ms,
+                        "raw_rate":f.rate.python_string(),"interval_ms":f.interval_ms,
+                        "next_settlement_ms":f.settlement_ms}),
                 )
             })();
             let result = data_result(result)?;
@@ -222,9 +252,11 @@ pub fn process(
             };
             let mut good = false;
             let mut used_venue = "bitstamp";
+            let mut used_source_ms = 0;
             for venue in venues {
                 let result = (|| -> StoreResult<()> {
                     let b = book(s, venue, symbol)?;
+                    used_source_ms = b.source_ms().ok_or("missing source time")?;
                     let value = metrics::stablecoin(
                         b,
                         now,
@@ -268,6 +300,14 @@ pub fn process(
             } else {
                 "bitstamp-public".into()
             };
+            if good {
+                stable_details.insert(
+                    symbol.into(),
+                    json!({"source":stable_source,"source_ms":used_source_ms,"age_ms":now-used_source_ms}),
+                );
+            } else {
+                stable_details.insert(symbol.into(), json!({"reason":stable_error}));
+            }
             engine.feed_health(
                 &format!("stablecoin:{symbol}"),
                 good,
@@ -382,6 +422,7 @@ pub fn process(
         )?;
         usde = result.unwrap_or_else(|_| json!({"status":"unavailable"}));
     }
+    let derivatives = engine.derivative_summary()?;
     let good = valid.len() == c.symbols.len()
         && basis.values().all(|v| v == "fresh")
         && funding.values().all(|v| v["status"] == "fresh")
@@ -390,7 +431,8 @@ pub fn process(
     engine.prune(now)?;
     Ok(
         json!({"runtime":"rust","updated_ms":now,"status":if good{"sampling"}else{"sampling_partial"},"valid_symbols":valid,
-        "basis_feed":basis,"funding_feed":funding,"stablecoin_feed":stable,"usde_feed":usde,"config_sha256":c.fingerprint,"live_execution":false}),
+        "basis_feed":basis,"funding_feed":funding,"stablecoin_feed":stable,"stablecoin_details":stable_details,
+        "usde_feed":usde,"derivatives":derivatives,"config_sha256":c.fingerprint,"live_execution":false}),
     )
 }
 use rusqlite::OptionalExtension;
@@ -400,6 +442,7 @@ mod tests {
     use super::*;
     use crate::config::Config;
     use crate::models::{Instrument, Level, MarketKind};
+    use crate::public_api::Funding;
     use std::path::Path;
     #[test]
     fn storage_failure_escapes_sampling_fallback() {
@@ -433,5 +476,29 @@ mod tests {
         s.errors
             .insert("bitstamp:USDT/USD".into(), "disconnected".into());
         assert!(book(&s, "bitstamp", "USDT/USD").is_err());
+    }
+    #[test]
+    fn stale_funding_waits_for_fresh_publication_without_feeding_risk_state() {
+        let config = Config::parse(include_bytes!("../config/bot-phase4.toml")).unwrap();
+        let mut engine = Engine::open(Path::new(":memory:"), config).unwrap();
+        let now = 1800000000000_i64;
+        let mut snapshot = Snapshot::default();
+        snapshot.funding.insert(
+            "BTC/USDT:USDT".into(),
+            Funding {
+                rate: bigdecimal::BigDecimal::from(0),
+                source_ms: now - 60000,
+                received_ms: now - 59000,
+                settlement_ms: now + 3600000,
+                interval_ms: 28800000,
+            },
+        );
+        let report = process(&mut engine, &snapshot, now, true).unwrap();
+        assert_eq!(
+            report["funding_feed"]["BTC/USDT:USDT"]["status"],
+            "waiting_for_fresh_publication"
+        );
+        let derivatives = engine.derivative_summary().unwrap();
+        assert!(derivatives.get("funding:BTC/USDT:USDT").is_none());
     }
 }

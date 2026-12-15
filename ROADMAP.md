@@ -6,6 +6,8 @@
   `aaebb82`）。离线“信号→注入 sender 回调”延迟对比已落地
   `scripts/benchmark-latency.py`：500 次迭代 release Rust 中位 8.98 ms、Python
   11.46 ms（约 1.28×），p99 基本持平，主要受 SQLite/磁盘支配。
+- [x] 预热诊断抑制、资金费率 `waiting_for_fresh_publication` 分支，以及会话输出中的
+  `stablecoin_details` / `derivatives` 已与 Python 对齐；离线差分通过。
 - [x] 原生不可变盘口模型、严格 TOML 指纹校验、十进制算术及风险状态机。
 - [x] 状态机 40,000 样本、算术 40,016 操作与 Python 离线对照通过。
 - [x] SQLite 生命周期和事务生产者；入队失败回滚专项测试。

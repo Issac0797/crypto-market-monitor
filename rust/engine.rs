@@ -8,7 +8,7 @@ use crate::models::{MarketKind, OrderBook, decimal};
 use crate::store::{Store, StoreResult, phase_name, read, write};
 use bigdecimal::BigDecimal;
 use rusqlite::{Connection, OptionalExtension, TransactionBehavior, params};
-use serde_json::{Value, json};
+use serde_json::{Map, Value, json};
 use std::path::Path;
 
 const SCHEMA: &str = "
@@ -56,6 +56,39 @@ impl Engine {
     }
     pub fn connection(&mut self) -> &mut Connection {
         &mut self.store.connection
+    }
+    pub fn suppress_pending_diagnostics(&mut self) -> StoreResult<()> {
+        self.store.connection.execute_batch(
+            "UPDATE notification_outbox SET state='suppressed' WHERE state='pending'
+             AND event_id LIKE 'engine:bot-b:%'
+             AND json_extract(body,'$.status') IN
+             ('DATA_UNAVAILABLE','DATA_RECOVERED','DATA_GAP_REWARMING');",
+        )?;
+        Ok(())
+    }
+    pub fn derivative_summary(&self) -> StoreResult<Value> {
+        let mut out = Map::new();
+        let mut stmt = self
+            .store
+            .connection
+            .prepare("SELECT kind,symbol,last_ms,value,active FROM derivative_state")?;
+        let rows = stmt.query_map([], |r| {
+            Ok((
+                r.get::<_, String>(0)?,
+                r.get::<_, String>(1)?,
+                r.get::<_, i64>(2)?,
+                r.get::<_, String>(3)?,
+                r.get::<_, i64>(4)?,
+            ))
+        })?;
+        for row in rows {
+            let (kind, symbol, source_ms, value, active) = row?;
+            out.insert(
+                format!("{kind}:{symbol}"),
+                json!({"source_ms": source_ms, "value": value, "active": active}),
+            );
+        }
+        Ok(Value::Object(out))
     }
     pub fn record_price(
         &mut self,
@@ -769,5 +802,73 @@ mod tests {
             .query_row("SELECT event_id FROM notification_outbox", [], |r| r.get(0))
             .unwrap();
         assert_eq!(id, "engine:bot-b:basis:ENTERED:BTC/USDT:160000");
+    }
+    #[test]
+    fn pre_restart_diagnostics_are_suppressed_without_changing_other_pending_rows() {
+        let config = Config::parse(include_bytes!("../config/bot-phase4.toml")).unwrap();
+        let mut engine = Engine::open(Path::new(":memory:"), config).unwrap();
+        let diagnostic = json!({
+            "event_id": "engine:bot-b:health:BTC/USDT:100",
+            "body": "{\"event_id\":\"engine:bot-b:health:BTC/USDT:100\",\"status\":\"DATA_UNAVAILABLE\"}",
+            "priority": 1,
+            "state": "pending",
+            "attempts": 0,
+            "next_ms": 0
+        });
+        let market = json!({
+            "event_id": "engine:bot-b:move:300000:ENTERED:BTC/USDT:100",
+            "body": "{\"event_id\":\"engine:bot-b:move:300000:ENTERED:BTC/USDT:100\",\"status\":\"ENTERED\"}",
+            "priority": 0,
+            "state": "pending",
+            "attempts": 0,
+            "next_ms": 0
+        });
+        let db = engine.connection();
+        db.execute(
+            "INSERT INTO notification_outbox(event_id,body,priority,state,attempts,next_ms) VALUES (?,?,?,?,?,?)",
+            params![
+                diagnostic["event_id"].as_str().unwrap(),
+                diagnostic["body"].as_str().unwrap(),
+                diagnostic["priority"].as_i64().unwrap(),
+                diagnostic["state"].as_str().unwrap(),
+                diagnostic["attempts"].as_i64().unwrap(),
+                diagnostic["next_ms"].as_i64().unwrap()
+            ],
+        )
+        .unwrap();
+        db.execute(
+            "INSERT INTO notification_outbox(event_id,body,priority,state,attempts,next_ms) VALUES (?,?,?,?,?,?)",
+            params![
+                market["event_id"].as_str().unwrap(),
+                market["body"].as_str().unwrap(),
+                market["priority"].as_i64().unwrap(),
+                market["state"].as_str().unwrap(),
+                market["attempts"].as_i64().unwrap(),
+                market["next_ms"].as_i64().unwrap()
+            ],
+        )
+        .unwrap();
+        engine.suppress_pending_diagnostics().unwrap();
+        let states = engine
+            .connection()
+            .prepare("SELECT event_id,state FROM notification_outbox ORDER BY event_id")
+            .unwrap()
+            .query_map([], |r| Ok((r.get::<_, String>(0)?, r.get::<_, String>(1)?)))
+            .unwrap()
+            .collect::<Result<Vec<_>, _>>()
+            .unwrap();
+        assert_eq!(
+            states,
+            vec![
+                (
+                    "engine:bot-b:health:BTC/USDT:100".to_owned(),
+                    "suppressed".to_owned()
+                ),
+                (
+                    "engine:bot-b:move:300000:ENTERED:BTC/USDT:100".to_owned(),
+                    "pending".to_owned()
+                )
+            ]
+        );
     }
 }

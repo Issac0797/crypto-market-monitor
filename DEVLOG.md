@@ -1,5 +1,20 @@
 # 开发记录
 
+## 2026-12-15：会话输出与预热诊断对齐
+
+- `Engine::suppress_pending_diagnostics` 对齐 Python `RiskWatch.__init__`：在关闭
+  `--data-notifications` 时只把已存在的 pending 诊断事件（DATA_UNAVAILABLE /
+  DATA_RECOVERED / DATA_GAP_REWARMING）置为 suppressed，不触碰其他待发送事件。
+  `runtime.rs` 在打开状态库后、任何 worker 启动前调用一次。
+- `session.rs` 补齐 Python `RiskSession._funding` 的
+  `waiting_for_fresh_publication` 分支：旧资金费率仍健康但超出实时新鲜窗口时，只推进
+  数据恢复确认，不把旧费率喂回风险状态机；funding 输出补上 `next_settlement_ms`。
+- 会话输出新增 `stablecoin_details`（source/source_ms/age_ms 或 reason）与
+  `derivatives` 摘要，对齐 Python `RiskSession.process` 的返回字段。
+- 验证：Rust 全目标测试 22 passed；Clippy `-D warnings`、cargo fmt check 通过；
+  离线 `check-rust-engine` 459/24 观察、`check-rust-health` 34+65 观察全部通过。
+  Python 全量 249 passed 无回归。本批未访问网络、未发送 Telegram、未部署或切换服务。
+
 ## 2026-12-14：离线“信号→接收通知”延迟对比与 GitHub 上传
 
 - 用户确认把 Rust 开发候选上传到已授权仓库
